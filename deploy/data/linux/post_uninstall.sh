@@ -6,13 +6,17 @@ LOG_FOLDER=/var/log/$APP_NAME
 LOG_FILE="$LOG_FOLDER/post-uninstall.log"
 APP_PATH=/opt/$APP_NAME
 
+is_systemd() {
+	[ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1
+}
+
 if ! test -f $LOG_FILE; then
 	touch $LOG_FILE
 fi
 
 date >> $LOG_FILE
 echo "Uninstall Script started" >> $LOG_FILE
-sudo killall -9 $APP_NAME 2>> $LOG_FILE
+sudo killall -9 $APP_NAME 2>> $LOG_FILE || sudo pkill -9 -x $APP_NAME 2>> $LOG_FILE
 
 if command -v steamos-readonly &> /dev/null; then
 	sudo steamos-readonly disable >> $LOG_FILE
@@ -23,16 +27,28 @@ ls /opt/AmneziaVPN/client/lib/* | while IFS=: read -r dir; do
 	sudo unlink $dir  >> $LOG_FILE
 done
 
-if sudo systemctl is-active --quiet $APP_NAME; then
-	sudo systemctl stop $APP_NAME >> $LOG_FILE
-fi
+if is_systemd; then
+	if sudo systemctl is-active --quiet $APP_NAME; then
+		sudo systemctl stop $APP_NAME >> $LOG_FILE
+	fi
 
-if sudo systemctl is-enabled --quiet $APP_NAME; then
-	sudo systemctl disable $APP_NAME >> $LOG_FILE
-fi
+	if sudo systemctl is-enabled --quiet $APP_NAME; then
+		sudo systemctl disable $APP_NAME >> $LOG_FILE
+	fi
 
-if test -f /etc/systemd/system/$APP_NAME.service; then
-	sudo rm -rf /etc/systemd/system/$APP_NAME.service >> $LOG_FILE
+	if test -f /etc/systemd/system/$APP_NAME.service; then
+		sudo rm -rf /etc/systemd/system/$APP_NAME.service >> $LOG_FILE
+	fi
+elif [ -d /etc/sv/$APP_NAME ]; then
+	sudo sv down $APP_NAME >> $LOG_FILE 2>&1
+	for dir in /var/service /run/runit/service /etc/service; do
+		sudo rm -f "$dir/$APP_NAME" >> $LOG_FILE
+	done
+	sudo rm -rf /etc/sv/$APP_NAME >> $LOG_FILE
+elif command -v rc-service >/dev/null 2>&1; then
+	sudo rc-service $APP_NAME stop >> $LOG_FILE 2>&1
+	sudo rc-update del $APP_NAME default >> $LOG_FILE 2>&1
+	sudo rm -f /etc/init.d/$APP_NAME >> $LOG_FILE
 fi
 
 if test -f $APP_PATH; then
@@ -90,6 +106,8 @@ fi
 
 date >> $LOG_FILE
 echo "Service after uninstall status:" >> $LOG_FILE
-sudo systemctl status $APP_NAME >> $LOG_FILE
+if is_systemd; then
+	sudo systemctl status $APP_NAME >> $LOG_FILE
+fi
 date >> $LOG_FILE
 echo "Script finished" >> $LOG_FILE

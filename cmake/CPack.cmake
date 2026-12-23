@@ -63,6 +63,13 @@ if(LINUX AND NOT ANDROID)
         DESTINATION "."
         COMPONENT AmneziaVPN
     )
+    # Installed into the system by post_install.sh when systemd is not the init system.
+    install(DIRECTORY
+        ${CMAKE_SOURCE_DIR}/deploy/data/linux/init
+        DESTINATION "."
+        COMPONENT AmneziaVPN
+        USE_SOURCE_PERMISSIONS
+    )
 endif()
 
 if(WIN32)

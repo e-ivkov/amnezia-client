@@ -1,0 +1,26 @@
+#!/sbin/openrc-run
+
+name="AmneziaVPN"
+description="AmneziaVPN Service"
+command="/opt/AmneziaVPN/bin/AmneziaVPN-service"
+pidfile="/run/AmneziaVPN.pid"
+command_user="root:root"
+output_log="/var/log/AmneziaVPN/service.log"
+error_log="/var/log/AmneziaVPN/service.log"
+
+if command -v supervise-daemon >/dev/null 2>&1; then
+    supervisor="supervise-daemon"
+    respawn_delay=1
+    respawn_max=10
+    respawn_period=60
+else
+    command_background=true
+fi
+
+depend() {
+    use net; use dbus
+}
+
+start_pre() {
+    checkpath --directory --owner root:root --mode 0755 /var/log/AmneziaVPN
+}
