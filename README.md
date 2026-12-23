@@ -1,3 +1,61 @@
+> [!IMPORTANT]
+> This is a community fork of [amnezia-vpn/amnezia-client](https://github.com/amnezia-vpn/amnezia-client), not the official client. It exists to make the Linux client work on distributions without systemd and without systemd-resolved (Void Linux, Artix, Devuan, Gentoo/OpenRC, …). Everything below this note is the upstream README.
+
+## About this fork
+
+Forked from **[amnezia-vpn/amnezia-client](https://github.com/amnezia-vpn/amnezia-client)** (GPL-3.0). The Linux changes here started from [PR #3334](https://github.com/amnezia-vpn/amnezia-client/pull/3334) by [@Werko1a](https://github.com/Werko1a): the DNS fallback design, the signal handler and the OpenRC script come from that PR. This fork keeps only the essential part of it and changes two things (see below).
+
+### Branches
+
+| Branch | Based on | Content |
+| --- | --- | --- |
+| `void-linux` | upstream `dev` | The three commits below, plus this note. |
+| [`linux-without-systemd`](https://github.com/e-ivkov/amnezia-client/tree/linux-without-systemd) | upstream `dev` | The three commits alone. |
+
+### What changed
+
+- `fix(linux): make the daemon work under non-systemd init systems`: a SIGTERM handler, so the daemon shuts down cleanly; `ip` commands run directly as root instead of through `sudo`; the DNS flush no longer needs `systemctl`.
+- `feat(linux): configure DNS without systemd-resolved`: falls back to openresolv, then to `/etc/resolv.conf`, restores the previous configuration on disconnect and recovers from a daemon that died while connected.
+- `feat(linux): install the service on runit and OpenRC`: the installer scripts detect the init system, runit and OpenRC service files are shipped, and `pkill` is used where `killall` is missing.
+
+### Differences from PR #3334
+
+- Its init scripts ran `rm -f /tmp/AmneziaVPN*`, which also deletes the GUI's single-instance socket `/tmp/AmneziaVPNInstance` on every daemon restart. That line is gone; the daemon removes its own stale socket.
+- DNS configuration left behind by a daemon that died while connected is removed at startup.
+- Left out on purpose to keep the change small: s6, dinit and SysVinit scripts, a standalone installer and the extra documentation.
+
+### Bugs reported upstream while working on this
+
+- [#3629](https://github.com/amnezia-vpn/amnezia-client/issues/3629): the daemon does not handle SIGTERM
+- [#3630](https://github.com/amnezia-vpn/amnezia-client/issues/3630): `RouterLinux` relies on `sudo` and `systemctl`
+- [#3631](https://github.com/amnezia-vpn/amnezia-client/issues/3631): the installer requires `killall`
+
+### Status
+
+Tested on Void Linux (runit, NetworkManager + openresolv) with Qt 6.10.1: fresh install and upgrade through the installer scripts, start and stop under runit, and the DNS fallback through a small test harness. Not tested yet: a real VPN connection, and the OpenRC script.
+
+### Building the daemon on Void Linux
+
+Besides the usual build tools (gcc, cmake, ninja), `libsecret-devel` is needed.
+
+```bash
+git submodule update --init client/3rd/qtkeychain client/3rd/SortFilterProxyModel
+python3 -m venv .venv && .venv/bin/pip install "conan==2.28.0" aqtinstall
+.venv/bin/aqt install-qt linux desktop 6.10.1 linux_gcc_64 -O ~/Qt \
+    --modules qtremoteobjects qt5compat qtshadertools qthttpserver qtwebsockets
+sudo xbps-install -S libsecret-devel
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_PREFIX_PATH="$HOME/Qt/6.10.1/gcc_64" -DCMAKE_EXE_LINKER_FLAGS=-Wl,--as-needed
+cmake --build build --target AmneziaVPN-service --parallel
+```
+
+The first configure builds all native dependencies from source with Conan, which takes a while. `--as-needed` matters: without it the binary also links `libQt6Concurrent`, which the official installation does not ship. Before copying the binary into an existing installation, set its runpath the same way the install step does:
+
+```bash
+echo 'file(RPATH_SET FILE "<path>/AmneziaVPN-service" NEW_RPATH "$ORIGIN:$ORIGIN/../lib")' > set-rpath.cmake
+cmake -P set-rpath.cmake
+```
+
 # Amnezia VPN
 
 ### _The best client for self-hosted VPN_
